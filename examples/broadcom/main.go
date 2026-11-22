@@ -264,13 +264,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("error: %s", err)
 	}
-	render.To3MF(sdf.ScaleUniform3D(bcm947822eap, shrink), "bcm947822eap.3mf", render.NewMarchingCubesOctree(1500))
+	render.ToSTL(sdf.ScaleUniform3D(bcm947822eap, shrink), "bcm947822eap.stl", render.NewMarchingCubesOctree(1500))
 
 	screwTest, err := screwTest()
 	if err != nil {
 		log.Fatalf("error: %s", err)
 	}
-	render.To3MF(sdf.ScaleUniform3D(screwTest, shrink), "screw_test.3mf", render.NewMarchingCubesOctree(600))
+	render.ToSTL(sdf.ScaleUniform3D(screwTest, shrink), "screw_test.stl", render.NewMarchingCubesOctree(600))
 }
 
 //-----------------------------------------------------------------------------
