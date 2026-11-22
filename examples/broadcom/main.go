@@ -32,6 +32,20 @@ var shrink = 1.0 / 0.999 // PLA ~0.1%
 
 //-----------------------------------------------------------------------------
 
+// rib returns a reinforcing rib (sitting on the base) running from
+// (x0,y0) to (x1,y1). The rib must be parallel to the x or y axis.
+func rib(x0, y0, x1, y1 float64) (sdf.SDF3, error) {
+	const width = 3.0
+	const height = 5.0
+	size := v3.Vec{x1 - x0 + width, y1 - y0 + width, height}
+	s, err := sdf.Box3D(size, 0)
+	if err != nil {
+		return nil, err
+	}
+	ofs := v3.Vec{0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (height + baseThickness)}
+	return sdf.Transform3D(s, sdf.Translate3d(ofs)), nil
+}
+
 // cutout returns a rounded rectangle spanning (x0,y0) to (x1,y1).
 func cutout(x0, y0, x1, y1 float64) sdf.SDF2 {
 	s := sdf.Box2D(v2.Vec{x1 - x0, y1 - y0}, 3.0)
@@ -59,12 +73,20 @@ func bcm947822eapStandoffs() (sdf.SDF3, error) {
 
 	zOfs := 0.5 * (pillarHeight + baseThickness)
 
-	// standoffs with screw holes: NPTH 149.6 mil (M3)
-	k := &obj.StandoffParms{
-		PillarHeight:   pillarHeight,
-		PillarDiameter: 8.0,
-		HoleDepth:      holeDepth,
-		HoleDiameter:   2.5, // M3 self-tapping
+	// standoff with a self-tapping screw hole of diameter d
+	standoff := func(d float64) (sdf.SDF3, error) {
+		return obj.Standoff3D(&obj.StandoffParms{
+			PillarHeight:   pillarHeight,
+			PillarDiameter: 8.0,
+			HoleDepth:      holeDepth,
+			HoleDiameter:   d,
+		})
+	}
+
+	// main supports: NPTH 149.6 mil, #6 screws
+	s, err := standoff(3.0)
+	if err != nil {
+		return nil, err
 	}
 	positions0 := v3.VecSet{
 		bcm947822eapPosition(-5975.0, -4575.0, zOfs),
@@ -75,17 +97,16 @@ func bcm947822eapStandoffs() (sdf.SDF3, error) {
 		bcm947822eapPosition(4090.0, -497.1, zOfs),
 		bcm947822eapPosition(4100.0, -4594.0, zOfs),
 	}
-	s, err := obj.Standoff3D(k)
+	s0 := sdf.Multi3D(s, positions0)
+
+	// cpu supports: PTH 125.2 mil, #4 screws
+	// The heatsink holes are a square of 4 at (+/-1771.7, +/-1771.7) mil,
+	// but the lower 2 are occluded by metal shields so only the upper 2 are used.
+	// Note: the PTH 126 mil holes are for a daughter board, not standoffs.
+	s, err = standoff(2.4)
 	if err != nil {
 		return nil, err
 	}
-	s0 := sdf.Multi3D(s, positions0)
-
-	// cpu supports: PTH 125.2 mil
-	// The heatsink holes are a square of 4 at (+/-1771.7, +/-1771.7) mil,
-	// but the lower 2 are occluded by metal shields so only the upper 2 are used.
-	// The hole gives clearance for anything poking through the PCB.
-	// Note: the PTH 126 mil holes are for a daughter board, not standoffs.
 	positions1 := v3.VecSet{
 		bcm947822eapPosition(-1771.7, 1771.7, zOfs),
 		bcm947822eapPosition(1771.7, 1771.7, zOfs),
@@ -124,6 +145,31 @@ func bcm947822eap() (sdf.SDF3, error) {
 
 	// extrude the base
 	s1 := sdf.Extrude3D(sdf.Difference2D(s0, c), baseThickness)
+
+	// reinforcing ribs (PCB coordinates)
+	// The perimeter ribs are inset to clear the base mounting holes.
+	// The cross rib runs between the cutouts, with spurs up through
+	// the cpu standoffs to the top rib.
+	const inset = 12.0
+	const crossY = 156.0
+	ribs := [][4]float64{
+		{inset, inset, pcbX - inset, inset},               // bottom
+		{inset, pcbY - inset, pcbX - inset, pcbY - inset}, // top
+		{inset, inset, inset, pcbY - inset},               // left
+		{pcbX - inset, inset, pcbX - inset, pcbY - inset}, // right
+		{inset, crossY, pcbX - inset, crossY},             // cross
+		{114, crossY, 114, pcbY - inset},                  // cpu spur
+		{204, crossY, 204, pcbY - inset},                  // cpu spur
+	}
+	parts := []sdf.SDF3{s1}
+	for _, r := range ribs {
+		s, err := rib(r[0], r[1], r[2], r[3])
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, s)
+	}
+	s1 = sdf.Union3D(parts...)
 
 	// add the standoffs
 	s2, err := bcm947822eapStandoffs()
@@ -218,13 +264,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("error: %s", err)
 	}
-	render.ToSTL(sdf.ScaleUniform3D(bcm947822eap, shrink), "bcm947822eap.stl", render.NewMarchingCubesOctree(500))
+	render.To3MF(sdf.ScaleUniform3D(bcm947822eap, shrink), "bcm947822eap.3mf", render.NewMarchingCubesOctree(1500))
 
 	screwTest, err := screwTest()
 	if err != nil {
 		log.Fatalf("error: %s", err)
 	}
-	render.ToSTL(sdf.ScaleUniform3D(screwTest, shrink), "screw_test.stl", render.NewMarchingCubesOctree(600))
+	render.To3MF(sdf.ScaleUniform3D(screwTest, shrink), "screw_test.3mf", render.NewMarchingCubesOctree(600))
 }
 
 //-----------------------------------------------------------------------------
