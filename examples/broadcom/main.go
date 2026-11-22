@@ -23,6 +23,9 @@ import (
 var baseThickness = 3.0
 var pillarHeight = 45.0
 
+// 1/2" screws through a 1.7mm PCB reach ~11mm into the pillar
+var holeDepth = 12.0
+
 // material shrinkage
 var shrink = 1.0 / 0.999 // PLA ~0.1%
 //var shrink = 1.0/0.995; // ABS ~0.5%
@@ -60,7 +63,7 @@ func bcm947822eapStandoffs() (sdf.SDF3, error) {
 	k := &obj.StandoffParms{
 		PillarHeight:   pillarHeight,
 		PillarDiameter: 8.0,
-		HoleDepth:      10.0,
+		HoleDepth:      holeDepth,
 		HoleDiameter:   2.5, // M3 self-tapping
 	}
 	positions0 := v3.VecSet{
@@ -138,56 +141,70 @@ func bcm947822eap() (sdf.SDF3, error) {
 }
 
 //-----------------------------------------------------------------------------
-// M3 self-tapping screw hole test piece.
-// Standoffs with differing hole diameters to work out the best printed
-// hole size. Left to right the holes increase in size and are marked with
-// 1, 2, 3 small holes in the base.
+// Self-tapping screw hole test piece.
+// Two rows of standoffs with differing hole diameters to work out the best
+// printed hole size for each screw. The front row is for #4 screws, the
+// back row is for #6 screws. Left to right the holes increase in size and
+// are marked with 1, 2, 3 small holes along the front edge.
 
-func m3Test() (sdf.SDF3, error) {
+func screwTest() (sdf.SDF3, error) {
 
 	const height = 20.0
-	const pitch = 15.0
-	holes := []float64{2.4, 2.5, 2.6}
+	const pitch = 15.0 // pillar spacing (x and y)
+	const dot = 2.5    // marker dot spacing
 
-	n := float64(len(holes))
-	baseX := n * pitch
-	baseY := 24.0
+	// hole diameters: front row to back row
+	rows := [][]float64{
+		{2.2, 2.3, 2.4}, // #4
+		{2.8, 2.9, 3.0}, // #6
+	}
 
-	// base with marker holes
-	base := sdf.Box2D(v2.Vec{baseX, baseY}, 3.0)
+	nx := float64(len(rows[0]))
+	ny := float64(len(rows))
+	colX := func(i int) float64 { return (float64(i) - 0.5*(nx-1)) * pitch }
+	rowY := func(j int) float64 { return (float64(j) - 0.5*(ny-1)) * pitch }
+
+	// base extents: room for the markers along the front
+	x0 := colX(0) - 7.5
+	x1 := colX(len(rows[0])-1) + 7.5
+	y0 := rowY(0) - 12.0
+	y1 := rowY(len(rows)-1) + 8.0
+	base := cutout(x0, y0, x1, y1)
+
 	marker, err := sdf.Circle2D(0.75)
 	if err != nil {
 		return nil, err
 	}
 	var markers []sdf.SDF2
-	for i := range holes {
-		x := (float64(i) - 0.5*(n-1)) * pitch
-		for j := 0; j <= i; j++ {
-			mx := x + (float64(j)-0.5*float64(i))*3.0
-			markers = append(markers, sdf.Transform2D(marker, sdf.Translate2d(v2.Vec{mx, -8.5})))
+	// column markers: 1, 2, 3 dots
+	for i := range rows[0] {
+		for k := 0; k <= i; k++ {
+			mx := colX(i) + (float64(k)-0.5*float64(i))*dot
+			markers = append(markers, sdf.Transform2D(marker, sdf.Translate2d(v2.Vec{mx, y0 + 3.5})))
 		}
 	}
 	s0 := sdf.Extrude3D(sdf.Difference2D(base, sdf.Union2D(markers...)), baseThickness)
 
 	// standoffs
 	zOfs := 0.5 * (height + baseThickness)
-	var standoffs []sdf.SDF3
-	for i, d := range holes {
-		k := &obj.StandoffParms{
-			PillarHeight:   height,
-			PillarDiameter: 8.0,
-			HoleDepth:      10.0,
-			HoleDiameter:   d,
+	standoffs := []sdf.SDF3{s0}
+	for j, r := range rows {
+		for i, d := range r {
+			k := &obj.StandoffParms{
+				PillarHeight:   height,
+				PillarDiameter: 8.0,
+				HoleDepth:      holeDepth,
+				HoleDiameter:   d,
+			}
+			s, err := obj.Standoff3D(k)
+			if err != nil {
+				return nil, err
+			}
+			standoffs = append(standoffs, sdf.Transform3D(s, sdf.Translate3d(v3.Vec{colX(i), rowY(j), zOfs})))
 		}
-		s, err := obj.Standoff3D(k)
-		if err != nil {
-			return nil, err
-		}
-		x := (float64(i) - 0.5*(n-1)) * pitch
-		standoffs = append(standoffs, sdf.Transform3D(s, sdf.Translate3d(v3.Vec{x, 0, zOfs})))
 	}
 
-	s1 := sdf.Union3D(append([]sdf.SDF3{s0}, standoffs...)...)
+	s1 := sdf.Union3D(standoffs...)
 	s1.(*sdf.UnionSDF3).SetMin(sdf.PolyMin(3.0))
 
 	return s1, nil
@@ -203,11 +220,11 @@ func main() {
 	}
 	render.ToSTL(sdf.ScaleUniform3D(bcm947822eap, shrink), "bcm947822eap.stl", render.NewMarchingCubesOctree(500))
 
-	m3Test, err := m3Test()
+	screwTest, err := screwTest()
 	if err != nil {
 		log.Fatalf("error: %s", err)
 	}
-	render.ToSTL(sdf.ScaleUniform3D(m3Test, shrink), "m3_test.stl", render.NewMarchingCubesOctree(600))
+	render.ToSTL(sdf.ScaleUniform3D(screwTest, shrink), "screw_test.stl", render.NewMarchingCubesOctree(600))
 }
 
 //-----------------------------------------------------------------------------
