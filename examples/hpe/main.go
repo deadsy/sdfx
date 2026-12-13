@@ -451,8 +451,8 @@ func ap845Support() (sdf.SDF3, error) {
 	const length = 20.0      // y
 	const height = 13.0      // z
 	const ledgeW = 13.0      // ledge width
-	const ledgeH = 10.0      // ledge height
-	const holeOfs = 6.3      // hole center to wall face
+	const ledgeH = 8.5       // ledge height
+	const holeOfs = 6.5      // hole center to wall face
 	const holeDiameter = 2.4 // #4 screw
 
 	s0, err := sdf.Box3D(v3.Vec{width, length, height}, 0)
