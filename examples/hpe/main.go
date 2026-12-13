@@ -442,6 +442,45 @@ func ap845Mount() (sdf.SDF3, error) {
 	return sdf.Transform3D(s3, m), nil
 }
 
+// ap845Support returns an L-shaped support block for the AP-845 board.
+// A 13mm wide x 10mm high ledge with a 3mm wide wall rising to 13mm,
+// 20mm long, with a vertical #4 screw hole through the ledge.
+func ap845Support() (sdf.SDF3, error) {
+
+	const width = 16.0       // x
+	const length = 20.0      // y
+	const height = 13.0      // z
+	const ledgeW = 13.0      // ledge width
+	const ledgeH = 10.0      // ledge height
+	const holeOfs = 6.3      // hole center to wall face
+	const holeDiameter = 2.4 // #4 screw
+
+	s0, err := sdf.Box3D(v3.Vec{width, length, height}, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	// remove the material above the ledge (oversized to avoid coincident faces)
+	const ext = 1.0
+	c0, err := sdf.Box3D(v3.Vec{ledgeW + ext, length + 2*ext, height - ledgeH + ext}, 0)
+	if err != nil {
+		return nil, err
+	}
+	xOfs := -0.5*width + 0.5*(ledgeW-ext)
+	zOfs := 0.5*height - 0.5*(height-ledgeH-ext)
+	c0 = sdf.Transform3D(c0, sdf.Translate3d(v3.Vec{xOfs, 0, zOfs}))
+
+	// screw hole through the ledge
+	c1, err := sdf.Cylinder3D(height+2*ext, 0.5*holeDiameter, 0)
+	if err != nil {
+		return nil, err
+	}
+	xOfs = -0.5*width + ledgeW - holeOfs
+	c1 = sdf.Transform3D(c1, sdf.Translate3d(v3.Vec{xOfs, 0, 0}))
+
+	return sdf.Difference3D(s0, sdf.Union3D(c0, c1)), nil
+}
+
 //-----------------------------------------------------------------------------
 
 func main() {
@@ -475,6 +514,12 @@ func main() {
 		log.Fatalf("error: %s", err)
 	}
 	render.ToSTL(ap845, "ap845.stl", render.NewMarchingCubesOctree(800))
+
+	ap845s, err := ap845Support()
+	if err != nil {
+		log.Fatalf("error: %s", err)
+	}
+	render.ToSTL(ap845s, "ap845_support.stl", render.NewMarchingCubesOctree(150))
 
 }
 
