@@ -12,6 +12,7 @@ import (
 	"log"
 
 	"github.com/deadsy/sdfx/examples/rpi/rpi5cam"
+	"github.com/deadsy/sdfx/examples/rpi/rpi5cam2"
 	"github.com/deadsy/sdfx/examples/rpi/rpisupport"
 	"github.com/deadsy/sdfx/examples/rpi/stand"
 	"github.com/deadsy/sdfx/render"
@@ -38,6 +39,12 @@ func main() {
 		log.Fatalf("error: %s", err)
 	}
 	render.ToSTL(sdf.ScaleUniform3D(s, shrink), "rpi5cam.stl", render.NewMarchingCubesOctree(300))
+
+	s, err = rpi5cam2.Support()
+	if err != nil {
+		log.Fatalf("error: %s", err)
+	}
+	render.ToSTL(sdf.ScaleUniform3D(s, shrink), "rpi5cam2.stl", render.NewMarchingCubesOctree(300))
 
 	s, err = rpisupport.Support()
 	if err != nil {
