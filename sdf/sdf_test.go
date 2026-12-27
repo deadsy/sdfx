@@ -816,3 +816,30 @@ func Test_Normal(t *testing.T) {
 }
 
 //-----------------------------------------------------------------------------
+
+// Test_TwistExtrude_BoundingBox checks that a twisted extrusion stays within its bounding box.
+func Test_TwistExtrude_BoundingBox(t *testing.T) {
+	size := v2.Vec{8, 2}
+	for _, ofs := range []v2.Vec{{0, 0}, {5, 0}, {-5, 0}, {0, -5}, {-5, -5}, {5, -5}} {
+		s := Transform2D(Box2D(size, 0), Translate2d(ofs))
+		for _, scale := range []v2.Vec{{1, 1}, {2, 2}, {0.5, 0.5}, {1, 3}, {0.5, 2}} {
+			objects := []SDF3{ScaleTwistExtrude3D(s, 10, Tau, scale)}
+			if scale.X == 1 && scale.Y == 1 {
+				objects = append(objects, TwistExtrude3D(s, 10, Tau))
+			}
+			for _, obj := range objects {
+				bb := obj.BoundingBox()
+				// look for parts of the object outside the bounding box
+				region := bb.ScaleAboutCenter(5)
+				for i := 0; i < 20000; i++ {
+					p := region.Random()
+					if obj.Evaluate(p) < 0 && !bb.Contains(p) {
+						t.Fatalf("offset %v scale %v: %v is outside of %v", ofs, scale, p, bb)
+					}
+				}
+			}
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
