@@ -10,6 +10,8 @@ package sdf
 
 import (
 	"testing"
+
+	v2 "github.com/deadsy/sdfx/vec/v2"
 )
 
 //-----------------------------------------------------------------------------
@@ -152,3 +154,28 @@ func Test_Mesh2D_Cache(t *testing.T) {
 }
 
 //-----------------------------------------------------------------------------
+
+func TestPolygon2DRepeatedVertices(t *testing.T) {
+	a, b := v2.Vec{X: 0, Y: 0}, v2.Vec{X: 2, Y: 0}
+	c, d := v2.Vec{X: 2, Y: 2}, v2.Vec{X: 0, Y: 2}
+	square, err := Polygon2D([]v2.Vec{a, b, b, b, c, d, a, a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		p    v2.Vec
+		want float64
+	}{
+		{a, 0},
+		{b, 0},
+		{v2.Vec{X: 1, Y: 1}, -1},
+		{v2.Vec{X: 3, Y: 0}, 1},
+	} {
+		if got := square.Evaluate(tc.p); got != tc.want {
+			t.Errorf("distance at %v = %v, want %v", tc.p, got, tc.want)
+		}
+	}
+	if _, err := Polygon2D([]v2.Vec{a, a, b, a}); err == nil {
+		t.Error("expected an error for a polygon with only two nonzero edges")
+	}
+}
