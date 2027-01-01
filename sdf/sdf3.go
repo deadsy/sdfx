@@ -163,6 +163,15 @@ func Extrude3D(sdf SDF2, height float64) SDF3 {
 	return &s
 }
 
+// maxVertexLength returns the distance from the origin to the furthest vertex of a 2d box.
+func maxVertexLength(bb Box2) float64 {
+	l := 0.0
+	for _, v := range bb.Vertices() {
+		l = math.Max(l, v.Length())
+	}
+	return l
+}
+
 // TwistExtrude3D extrudes an SDF2 while rotating by twist radians over the height of the extrusion.
 func TwistExtrude3D(sdf SDF2, height, twist float64) SDF3 {
 	s := ExtrudeSDF3{}
@@ -170,8 +179,7 @@ func TwistExtrude3D(sdf SDF2, height, twist float64) SDF3 {
 	s.height = height / 2
 	s.extrude = TwistExtrude(height, twist)
 	// work out the bounding box
-	bb := sdf.BoundingBox()
-	l := bb.Max.Length()
+	l := maxVertexLength(sdf.BoundingBox())
 	s.bb = Box3{v3.Vec{-l, -l, -s.height}, v3.Vec{l, l, s.height}}
 	return &s
 }
@@ -196,9 +204,8 @@ func ScaleTwistExtrude3D(sdf SDF2, height, twist float64, scale v2.Vec) SDF3 {
 	s.height = height / 2
 	s.extrude = ScaleTwistExtrude(height, twist, scale)
 	// work out the bounding box
-	bb := sdf.BoundingBox()
-	bb = bb.Extend(Box2{bb.Min.Mul(scale), bb.Max.Mul(scale)})
-	l := bb.Max.Length()
+	// any part of the shape can be rotated onto the axis with the largest scale
+	l := maxVertexLength(sdf.BoundingBox()) * math.Max(1, scale.MaxComponent())
 	s.bb = Box3{v3.Vec{-l, -l, -s.height}, v3.Vec{l, l, s.height}}
 	return &s
 }
