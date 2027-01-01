@@ -10,6 +10,7 @@ package sdf
 
 import (
 	"math"
+	"slices"
 
 	v2 "github.com/deadsy/sdfx/vec/v2"
 )
@@ -341,11 +342,14 @@ func VertexToLine(vertex []v2.Vec, closed bool) []*Line2 {
 
 // Polygon2D returns a Mesh2D built with polygon vertices.
 func Polygon2D(vertex []v2.Vec) (SDF2, error) {
-	n := len(vertex)
-	if n < 3 {
+	// A zero-length edge has no unit vector and would produce NaN distances.
+	edges := slices.DeleteFunc(VertexToLine(vertex, true), func(edge *Line2) bool {
+		return edge[0] == edge[1]
+	})
+	if len(edges) < 3 {
 		return nil, ErrMsg("number of vertices < 3")
 	}
-	return Mesh2D(VertexToLine(vertex, true))
+	return Mesh2D(edges)
 }
 
 //-----------------------------------------------------------------------------
